@@ -63,6 +63,25 @@ void tearDown(void) {
   TEST_ASSERT_TRUE(tuh_deinit(0));
 }
 
+void test_usbh_init_can_retry_after_hcd_failure(void) {
+  const tusb_rhport_init_t host_init = { .role = TUSB_ROLE_HOST, .speed = TUSB_SPEED_AUTO };
+
+  hcd_deinit_ExpectAndReturn(0, true);
+  hcd_device_close_Ignore();
+  TEST_ASSERT_TRUE(tusb_deinit(0));
+
+  hcd_init_ExpectAndReturn(0, &host_init, false);
+  TEST_ASSERT_FALSE(tusb_init(0, &host_init));
+  TEST_ASSERT_FALSE(tuh_inited());
+  const osal_queue_t queue = _usbh_q;
+  TEST_ASSERT_NOT_NULL(queue);
+
+  hcd_init_ExpectAndReturn(0, &host_init, true);
+  TEST_ASSERT_TRUE(tusb_init(0, &host_init));
+  TEST_ASSERT_TRUE(tuh_inited());
+  TEST_ASSERT_EQUAL_PTR(queue, _usbh_q);
+}
+
 void test_usbh_task_runs_watchdog_without_queued_event(void) {
   hcd_setup_send_ExpectWithArrayAndReturn(0, 1, (const uint8_t *)&requests[0], 8, true);
   submit_control(0);
