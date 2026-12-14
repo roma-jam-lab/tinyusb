@@ -38,7 +38,7 @@ static const dwc2_controller_t _dwc2_controller[] = {
 };
 
 // MCU specific to enable dwc2 clock/power before any access to register
-TU_ATTR_ALWAYS_INLINE static inline void dwc2_clock_init(uint8_t rhport, tusb_role_t role) {
+TU_ATTR_ALWAYS_INLINE static inline bool dwc2_clock_init(uint8_t rhport, tusb_role_t role) {
   (void) rhport;
   (void) role;
 
@@ -75,6 +75,7 @@ TU_ATTR_ALWAYS_INLINE static inline void dwc2_clock_init(uint8_t rhport, tusb_ro
   // the Cortex-M33 write buffer to hardware before anyone reads DWC2 core regs.
   __DSB();
   #endif
+  return true;
 }
 
 TU_ATTR_ALWAYS_INLINE static inline void dwc2_int_set(uint8_t rhport, tusb_role_t role, bool enabled) {
