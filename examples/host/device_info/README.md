@@ -13,6 +13,11 @@ A USB host example that enumerates any attached device and prints its descriptor
 
 The board must support USB host mode (provide VBUS to the connected device); some boards need an external USB-A port / host adapter.
 
+For the nRF54LM20 DK, connect an externally powered USB OTG adapter to the DK's USBHS
+port and turn on its 5 V VBUS supply before resetting the DK. The DK cannot source
+host VBUS on its own. Build with `BOARD=nrf54lm20dk` and use the DK's debug UART
+for descriptor output.
+
 ## Configuration
 
 Notable `tusb_config.h` settings:

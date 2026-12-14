@@ -171,6 +171,7 @@ static OSAL_SPINLOCK_DEF(_usbh_spin, usbh_int_set);
 // Event queue: usbh_int_set() is used as mutex in OS NONE config
 OSAL_QUEUE_DEF(usbh_int_set, _usbh_qdef, CFG_TUH_TASK_QUEUE_SZ, hcd_event_t);
 static osal_queue_t _usbh_q;
+static bool _usbh_stack_inited;
 
 #if CFG_TUH_HUB
 // Deferred attachment queue, only needed when using hub
@@ -600,8 +601,8 @@ bool tuh_rhport_init(uint8_t rhport, const tusb_rhport_init_t* rh_init) {
   TU_LOG_USBH("USBH init on controller %u, speed = %s\r\n", rhport, speed_str);
 #endif
 
-  // Init host stack if not already
-  if (!tuh_inited()) {
+  // Keep the initialized stack available if controller startup needs a retry.
+  if (!_usbh_stack_inited) {
     TU_LOG_INT_USBH(sizeof(usbh_data_t));
     TU_LOG_INT_USBH(sizeof(usbh_device_t));
     TU_LOG_INT_USBH(sizeof(hcd_event_t));
@@ -651,11 +652,16 @@ bool tuh_rhport_init(uint8_t rhport, const tusb_rhport_init_t* rh_init) {
         driver->init();
       }
     }
+    _usbh_stack_inited = true;
   }
 
   // Init host controller
+  const uint8_t previous_controller = _usbh_controller_id;
   _usbh_controller_id = rhport;
-  TU_ASSERT(hcd_init(rhport, rh_init));
+  if (!hcd_init(rhport, rh_init)) {
+    _usbh_controller_id = previous_controller;
+    return false;
+  }
   hcd_int_enable(rhport);
 
   return true;
@@ -711,6 +717,7 @@ bool tuh_deinit(uint8_t rhport) {
   #endif
 
     osal_spin_deinit(&_usbh_spin);
+    _usbh_stack_inited = false;
   }
 
   return true;

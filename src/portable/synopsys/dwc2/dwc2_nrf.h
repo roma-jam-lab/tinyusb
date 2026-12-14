@@ -10,7 +10,6 @@
 #ifndef TUSB_DWC2_NRF_H
 #define TUSB_DWC2_NRF_H
 
-// NRF is device only without OTG support
 #include "nrf.h"
 
 #ifdef __GNUC__
@@ -43,16 +42,37 @@ TU_ATTR_ALWAYS_INLINE static inline bool dwc2_clock_init(uint8_t rhport, tusb_ro
   (void) role;
 
   #if defined(NRF54LM20A_ENGA_XXAA)
+  const bool host = role == TUSB_ROLE_HOST;
+
   // Start the USB voltage regulator
   NRF_VREGUSB->TASKS_START = VREGUSB_TASKS_START_TASKS_START_Trigger;
+
+  if (host) {
+    // The VREGUSB register table documents the detection event, which may
+    // not fire with VBUS already present. Use the undocumented live bit
+    // also used by Zephyr's regulator_nrf_vregusb.c.
+    volatile const uint32_t* vregusb_status =
+        (volatile const uint32_t*)((uintptr_t)NRF_VREGUSB + 0x400u);
+    const uint32_t vbus_detected = TU_BIT(2);
+    for (uint32_t elapsed_ms = 0; (*vregusb_status & vbus_detected) == 0; elapsed_ms++) {
+      if (elapsed_ms == 100) {
+        NRF_VREGUSB->TASKS_STOP = VREGUSB_TASKS_STOP_TASKS_STOP_Trigger;
+        return false;
+      }
+      nrfx_coredep_delay_us(1000);
+    }
+  }
 
   // Based on Zephyr usbhs_enable_core() in drivers/usb/udc/udc_dwc2_vendor_quirks.h
   // Step 1: Power up core only (PHY not yet)
   NRF_USBHS->ENABLE = USBHS_ENABLE_CORE_Msk;
 
-  // Step 2: Override ID=Device (bit 31), and temporarily override VBUSVALID
-  NRF_USBHS->PHY.OVERRIDEVALUES = (USBHS_PHY_OVERRIDEVALUES_ID_Device << USBHS_PHY_OVERRIDEVALUES_ID_Pos);
-  NRF_USBHS->PHY.INPUTOVERRIDE = USBHS_PHY_INPUTOVERRIDE_ID_Msk | USBHS_PHY_INPUTOVERRIDE_VBUSVALID_Msk;
+  // Set the PHY ID before releasing its reset. Only device startup forces VBUSVALID low.
+  NRF_USBHS->PHY.OVERRIDEVALUES =
+      (host ? USBHS_PHY_OVERRIDEVALUES_ID_Host : USBHS_PHY_OVERRIDEVALUES_ID_Device)
+      << USBHS_PHY_OVERRIDEVALUES_ID_Pos;
+  NRF_USBHS->PHY.INPUTOVERRIDE = USBHS_PHY_INPUTOVERRIDE_ID_Msk |
+                                 (host ? 0 : USBHS_PHY_INPUTOVERRIDE_VBUSVALID_Msk);
 
   // Step 3: Release PHY power-on reset by enabling PHY
   NRF_USBHS->ENABLE = USBHS_ENABLE_PHY_Msk | USBHS_ENABLE_CORE_Msk;
@@ -66,9 +86,10 @@ TU_ATTR_ALWAYS_INLINE static inline bool dwc2_clock_init(uint8_t rhport, tusb_ro
   // Step 6: Wait for clock to start to avoid hang on too early register read
   nrfx_coredep_delay_us(2);
 
-  // Step 7: Clear VBUSVALID override (keep ID=Device override)
-  // DWC2 is now in Non-Driving opmode; D+ pull-up will activate when DWC2 clears DCTL SftDiscon
-  NRF_USBHS->PHY.INPUTOVERRIDE = USBHS_PHY_INPUTOVERRIDE_ID_Msk;
+  if (!host) {
+    // Restore VBUS sensing. D+ remains disconnected until the DCD clears SftDiscon.
+    NRF_USBHS->PHY.INPUTOVERRIDE = USBHS_PHY_INPUTOVERRIDE_ID_Msk;
+  }
 
   // Barrier: USBHS wrapper (0x5005A000) and USBHSCORE (0x50020000) are separate
   // peripheral blocks. Ensure the ENABLE/TASKS_START writes have propagated from
