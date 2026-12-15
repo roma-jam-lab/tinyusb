@@ -578,6 +578,10 @@ bool tuh_rhport_init(uint8_t rhport, const tusb_rhport_init_t* rh_init) {
   if (tuh_rhport_is_active(rhport)) {
     return true; // skip if already initialized
   }
+#if defined(TUP_USBIP_DWC2_NRF) && defined(NRF54LM20A_ENGA_XXAA) && !CFG_TUH_MAX3421
+  TU_VERIFY(hcd_nrf54lm20_wait_vbus());
+#endif
+
   tu_sysview_init(); // no-op unless a SYSVIEW level is set; here so tuh_init() alone starts recording
 #if CFG_TUSB_DEBUG >= CFG_TUH_LOG_LEVEL
   char const* speed_str = 0;

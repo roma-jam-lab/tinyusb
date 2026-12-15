@@ -93,6 +93,11 @@ bool hcd_dcache_clean_invalidate(void const* addr, uint32_t data_size);
 // optional hcd configuration, called by tuh_configure()
 bool hcd_configure(uint8_t rhport, uint32_t cfg_id, const void* cfg_param);
 
+#if defined(TUP_USBIP_DWC2_NRF) && defined(NRF54LM20A_ENGA_XXAA) && !CFG_TUH_MAX3421
+// Preflight the native Nordic host before the stack allocates resources.
+bool hcd_nrf54lm20_wait_vbus(void);
+#endif
+
 // Initialize controller to host mode
 bool hcd_init(uint8_t rhport, const tusb_rhport_init_t* rh_init);
 

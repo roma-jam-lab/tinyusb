@@ -1532,6 +1532,25 @@ bool hcd_configure(uint8_t rhport, uint32_t cfg_id, const void* cfg_param) {
   return true;
 }
 
+#if defined(TUP_USBIP_DWC2_NRF) && defined(NRF54LM20A_ENGA_XXAA)
+bool hcd_nrf54lm20_wait_vbus(void) {
+  NRF_VREGUSB->TASKS_START = VREGUSB_TASKS_START_TASKS_START_Trigger;
+
+  // Already-present VBUS may produce no detection event. The undocumented
+  // live bit is also used by Zephyr's regulator_nrf_vregusb.c.
+  volatile const uint32_t* status = (volatile const uint32_t*)((uintptr_t)NRF_VREGUSB + 0x400u);
+  const uint32_t vbus_detected = TU_BIT(2);
+  for (uint32_t elapsed_ms = 0; (*status & vbus_detected) == 0; elapsed_ms++) {
+    if (elapsed_ms == 250) {
+      NRF_VREGUSB->TASKS_STOP = VREGUSB_TASKS_STOP_TASKS_STOP_Trigger;
+      return false;
+    }
+    nrfx_coredep_delay_us(1000);
+  }
+  return true;
+}
+#endif
+
 // Initialize controller to host mode
 bool hcd_init(uint8_t rhport, const tusb_rhport_init_t* rh_init) {
   dwc2_clock_init(rhport, rh_init->role);
