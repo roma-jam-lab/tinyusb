@@ -5,6 +5,16 @@
 
 #include "unity.h"
 
+#include "tusb.h"
+
+#define TUP_USBIP_DWC2_NRF
+#define NRF54LM20A_ENGA_XXAA
+static bool vbus_present;
+
+bool hcd_nrf54lm20_wait_vbus(void) {
+  return vbus_present;
+}
+
 // Stage deferred work independently of the main event queue.
 #include "host/usbh.c"
 
@@ -43,6 +53,7 @@ static void submit_control(unsigned index) {
 
 void setUp(void) {
   now_ms = 0;
+  vbus_present = true;
   tu_memclr(complete_count, sizeof(complete_count));
   results[0] = results[1] = XFER_RESULT_INVALID;
   hcd_int_disable_Ignore();
@@ -61,6 +72,24 @@ void tearDown(void) {
   hcd_deinit_ExpectAndReturn(0, true);
   hcd_device_close_Ignore();
   TEST_ASSERT_TRUE(tuh_deinit(0));
+}
+
+void test_usbh_init_can_retry_after_vbus_timeout(void) {
+  const tusb_rhport_init_t host_init = { .role = TUSB_ROLE_HOST, .speed = TUSB_SPEED_AUTO };
+
+  hcd_deinit_ExpectAndReturn(0, true);
+  hcd_device_close_Ignore();
+  TEST_ASSERT_TRUE(tusb_deinit(0));
+
+  vbus_present = false;
+  TEST_ASSERT_FALSE(tuh_rhport_init(0, &host_init));
+  TEST_ASSERT_FALSE(tuh_inited());
+  TEST_ASSERT_NULL(_usbh_q);
+
+  vbus_present = true;
+  hcd_init_ExpectAndReturn(0, &host_init, true);
+  TEST_ASSERT_TRUE(tusb_init(0, &host_init));
+  TEST_ASSERT_TRUE(tuh_inited());
 }
 
 void test_usbh_task_runs_watchdog_without_queued_event(void) {
